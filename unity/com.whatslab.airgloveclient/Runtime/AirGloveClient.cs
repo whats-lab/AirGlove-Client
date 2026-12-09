@@ -61,14 +61,10 @@ namespace WhatsLab.AirGloveClient
             int abi = AirGloveClientNative.agc_abi_version();
             if (abi != AirGloveClientNative.AbiVersion)
                 throw new AirGloveClientException($"airglove_client ABI {abi}, this wrapper expects {AirGloveClientNative.AbiVersion}");
-            _handle = AirGloveClientNative.agc_create(listenAddress, listenPort, spineAddress, spinePort);
+            _handle = AirGloveClientNative.agc_create_pair(listenAddress, listenPort, spineAddress, spinePort, pair);
             if (_handle == IntPtr.Zero)
                 throw new AirGloveClientException(AirGloveClientNative.Str(AirGloveClientNative.agc_last_error()));
-            if (pair != DefaultPair)
-            {
-                try { SetPair(pair); }
-                catch { Dispose(); throw; }
-            }
+            Pair = pair;
         }
 
         public static string Version => AirGloveClientNative.Str(AirGloveClientNative.agc_version());
