@@ -20,6 +20,7 @@ namespace WhatsLab.AirGloveClient
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr agc_version();
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr agc_last_error();
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr agc_create(string listenAddress, int listenPort, string spineAddress, int spinePort);
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr agc_create_pair(string listenAddress, int listenPort, string spineAddress, int spinePort, int pair);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern void agc_destroy(IntPtr client);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int agc_get_hand(IntPtr client, int side, [Out] float[] joints, int capacity, [Out] byte[] valid, out int seq, out long senderTimeUs, out double ageS);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] public static extern int agc_get_wrist(IntPtr client, int side, [Out] float[] orientationXyzw, out int seq, out long senderTimeUs, out double ageS);

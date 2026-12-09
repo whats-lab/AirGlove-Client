@@ -74,17 +74,14 @@ class Client:
     def __init__(self, listen_address="127.0.0.1", listen_port=4040, spine_address="127.0.0.1", spine_port=4042,
                  pair=DEFAULT_PAIR):
         self._lib = lib()
-        handle = self._lib.agc_create(listen_address.encode(), listen_port, spine_address.encode(), spine_port)
+        if isinstance(pair, bool) or not isinstance(pair, int):
+            raise TypeError(f"pair must be an int, got {type(pair).__name__}")
+        handle = self._lib.agc_create_pair(listen_address.encode(), listen_port, spine_address.encode(), spine_port,
+                                           pair)
         if not handle:
             raise _error()
         self._handle = ctypes.c_void_p(handle)
-        self._pair = DEFAULT_PAIR
-        if pair != DEFAULT_PAIR:
-            try:
-                self.set_pair(pair)
-            except Exception:
-                self.close()
-                raise
+        self._pair = pair
         self._joints = (ctypes.c_float * (JOINT_COUNT * 8))()
         self._valid = (ctypes.c_uint8 * JOINT_COUNT)()
 

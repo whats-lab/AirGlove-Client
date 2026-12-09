@@ -43,6 +43,7 @@ def _bind(lib):
         "agc_version": (ctypes.c_char_p, []),
         "agc_last_error": (ctypes.c_char_p, []),
         "agc_create": (handle, [ctypes.c_char_p, c_int, ctypes.c_char_p, c_int]),
+        "agc_create_pair": (handle, [ctypes.c_char_p, c_int, ctypes.c_char_p, c_int, c_int]),
         "agc_destroy": (None, [handle]),
         "agc_get_hand": (c_int, [handle, c_int, p_float, c_int, p_u8, p_i32, p_i64, p_double]),
         "agc_get_wrist": (c_int, [handle, c_int, p_float, p_i32, p_i64, p_double]),

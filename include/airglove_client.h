@@ -41,6 +41,8 @@ AGC_API const char* agc_version(void);
 AGC_API const char* agc_last_error(void);
 
 AGC_API agc_client* agc_create(const char* listen_address, int listen_port, const char* spine_address, int spine_port);
+AGC_API agc_client* agc_create_pair(const char* listen_address, int listen_port, const char* spine_address,
+                                   int spine_port, int pair);
 AGC_API void agc_destroy(agc_client* client);
 
 AGC_API int agc_get_hand(agc_client* client, int side, float* joints, int capacity, uint8_t* joint_valid,

@@ -16,7 +16,7 @@ AirGlove gloves ── Spine app ──(localhost)── airglove_client ── 
 | NVIDIA IsaacCapture | `-DBUILD_PLUGIN_AIRGLOVE=ON` (fetches this repository) | IsaacCapture `docs/source/device/airglove.rst` |
 
 The Spine app must be running with hand output enabled, on the same machine. The client listens on UDP 4040 and
-talks to Spine on 4042; only one client per machine can listen on 4040.
+talks to Spine on 4042; only one process per machine can listen on 4040 (several pairs in that process, below).
 
 **Compatibility:** airglove_client 1.0.0 speaks Spine's current OSC format — every message starts with its message
 number, hand and device messages carry a `/pair/N` address prefix — reported as protocol **3**. It needs a Spine
@@ -27,8 +27,10 @@ Spine's last reply (`3`), or nothing when Spine does not answer.
 
 **Pair:** the client talks to one Spine pair (default 1; Spine currently has only pair 1, both gloves). Choose another
 with `Client(pair=N)` / `set_pair(N)` (Python), the `pair` constructor argument / `SetPair` (Unity, `AirGloveHandProvider.Pair`
-for XR Hands), the *Pair* setting / `SetPair` (Unreal) or `agc_set_pair` (C). Changing the pair forgets the hand,
-wrist, device status and haptics state received for the old one.
+for XR Hands), the *Pair* setting / `SetPair` (Unreal) or `agc_create_pair` / `agc_set_pair` (C). Changing the pair forgets
+the hand, wrist, device status and haptics state received for the old one. To receive several pairs, create one client
+per pair in the same process with the same ports (`Client(pair=1)`, `Client(pair=2)`): they share one socket. Two
+clients with the same pair on one port, or with different Spine ports on one listen port, are refused.
 
 **Sequence and time:** Spine no longer sends a sequence number or a send time. `seq` is the client's count of joint
 frames received for that hand (1, 2, …; the wrist has its own counter) and `sender_time_us` is the time the client
