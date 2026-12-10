@@ -33,8 +33,7 @@ Each joint is `[qx, qy, qz, qw, px, py, pz, radius]` (C layout: 26 × 8 floats).
 
 **Not a world wrist pose.** Since airglove_client 0.4.0 the wrist value is the raw quaternion of the glove's
 back-of-hand (dorsum) IMU exactly as Spine sends it: the sensor's `[w, x, y, z]` reordered to `[y, x, z, -w]`, not
-normalised and not converted to OpenXR or engine axes (Unreal's `GetWristOrientation` returns these four values as
-`FQuat(X, Y, Z, W)` without conversion). Its frame is the IMU's own; it arrives on every raw glove frame, independently
+normalised and not converted to OpenXR or engine axes. Its frame is the IMU's own; it arrives on every raw glove frame, independently
 of the joints. Use it only together with your own sensor-to-world alignment.
 
 ## Engines
@@ -44,7 +43,6 @@ of the joints. Use it only together with your own sensor-to-world alignment.
 | OpenXR / WebXR / ROS (right-handed) | as is | as is |
 | Unity (left-handed, +Y up) | `(x, y, -z)` | `(x, y, -z, -w)` |
 | Unreal (left-handed, +Z up, cm) | `100 × (-z, x, y)` | `(-qz, qx, qy, -qw)` |
-| Unreal Live Link → imported Meta hand FBX bones | `(x, -y, z)` (m) | `(x, -y, z, -w)` |
 
 ## Freshness
 
