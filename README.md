@@ -1,81 +1,89 @@
 # AirGlove Client
 
-Receive AirGlove hand tracking from the Spine app — 26 OpenXR hand joints per hand — and send finger haptics, from
-Python, C/C++, Unity, Unreal and NVIDIA IsaacCapture.
+Receives AirGlove hand tracking from the Spine app (26 OpenXR hand joints per hand) and sends finger haptics.
+Bindings for Python, C/C++, Unity, Unreal Engine 5 and NVIDIA IsaacCapture.
 
 ```
-AirGlove gloves ── Spine app ──(localhost)── airglove_client ── Python · C/C++ · Unity · Unreal · IsaacCapture
+AirGlove gloves ── Spine ──(UDP, localhost)── airglove_client ── Python · C/C++ · Unity · Unreal · IsaacCapture
 ```
 
-| Use | Install | Guide |
-|---|---|---|
-| Python | `pip install "airglove-client @ git+https://github.com/whats-lab/AirGlove-Client.git@v1.0.0#subdirectory=python"` | [python/README.md](python/README.md) |
-| Unity 2021.3+ / Unity 6 | Package Manager → *Add package from git URL* → `https://github.com/whats-lab/AirGlove-Client.git?path=/unity/com.whatslab.airgloveclient` | [unity/…/README.md](unity/com.whatslab.airgloveclient/README.md) |
-| Unreal Engine 5 | copy `unreal/AirGloveClient` into your project's `Plugins/` | [unreal/AirGloveClient/README.md](unreal/AirGloveClient/README.md) |
-| C / C++ | `include/airglove_client.h` + `native/<platform>/` | [below](#c--c) |
-| NVIDIA IsaacCapture | `-DBUILD_PLUGIN_AIRGLOVE=ON` (fetches this repository) | IsaacCapture `docs/source/device/airglove.rst` |
+## Install
 
-The Spine app must be running with hand output enabled, on the same machine. The client listens on UDP 4040 and
-talks to Spine on 4042; only one process per machine can listen on 4040 (several pairs in that process, below).
+| Target | Install |
+|---|---|
+| Python ≥ 3.9 | `pip install "airglove-client @ git+https://github.com/whats-lab/AirGlove-Client.git@v1.0.0#subdirectory=python"` |
+| Unity 2021.3+ | Package Manager → *Add package from git URL* → `https://github.com/whats-lab/AirGlove-Client.git?path=/unity/com.whatslab.airgloveclient` |
+| Unreal Engine 5 | copy `unreal/AirGloveClient` into the project's `Plugins/` |
+| C / C++ | `include/airglove_client.h` + `native/<platform>/` (also attached to each [release](https://github.com/whats-lab/AirGlove-Client/releases)) |
+| IsaacCapture | build IsaacCapture with `-DBUILD_PLUGIN_AIRGLOVE=ON` |
 
-**Compatibility:** airglove_client 1.0.0 speaks Spine's current OSC format — every message starts with its message
-number, hand and device messages carry a `/pair/N` address prefix — reported as protocol **3**. It needs a Spine
-release that sends this format; earlier Spine builds (protocol v2 and v1) do not interoperate with 1.0.0, and 0.3.x and
-older clients do not work with the new Spine. The client sends a heartbeat every second; `spine_protocol()` (Python),
-`TryGetSpineProtocol` (Unity), `GetSpineProtocol` (Unreal) and `agc_get_spine_protocol` (C) report the version from
-Spine's last reply (`3`), or nothing when Spine does not answer.
+Native platforms: linux-x64, linux-arm64, windows-x64, windows-arm64, macos-universal (Unreal: no windows-arm64).
 
-**Pair:** the client talks to one Spine pair (default 1; Spine currently has only pair 1, both gloves). Choose another
-with `Client(pair=N)` / `set_pair(N)` (Python), the `pair` constructor argument / `SetPair` (Unity, `AirGloveHandProvider.Pair`
-for XR Hands), the *Pair* setting / `SetPair` (Unreal) or `agc_create_pair` / `agc_set_pair` (C). Changing the pair forgets
-the hand, wrist, device status and haptics state received for the old one. To receive several pairs, create one client
-per pair in the same process with the same ports (`Client(pair=1)`, `Client(pair=2)`): they share one socket. Two
-clients with the same pair on one port, or with different Spine ports on one listen port, are refused.
+The full API of every binding is in [docs/api.md](docs/api.md).
 
-**Sequence and time:** Spine no longer sends a sequence number or a send time. `seq` is the client's count of joint
-frames received for that hand (1, 2, …; the wrist has its own counter) and `sender_time_us` is the time the client
-received the datagram (Unix epoch µs). `dropped_seq` in the stats is always 0 and the stale threshold setting
-(`set_stale_threshold`, `SetStaleThreshold`, `agc_set_stale_threshold`) has no effect.
+## Quick start
 
-## Hand data
+```python
+from airglove_client import Client, Side
 
-Each hand is 26 joints in OpenXR `XrHandJointEXT` order, each a pose plus a radius, **relative to the wrist**
-(the wrist joint is the identity) and in OpenXR hand-joint axes: −Z along the bone towards the fingertip, +Y on the
-back of the hand, right-handed, metres. Place the hand in your world with your own wrist pose (headset hand
-tracking, a controller, a tracker). Engine integrations convert to their own space. Details, joint table and
-engine conversions: [docs/hand_data.md](docs/hand_data.md).
-
-**Wrist value:** `wrist()` / `TryGetWrist` / `GetWristOrientation` / `agc_get_wrist` return the glove's **raw back-of-hand
-IMU quaternion** as Spine sends it — the sensor's wxyz reordered to `[y, x, z, -w]`, passed through unchanged. It is
-not a wrist pose in any world or engine frame (and Unreal no longer converts it to Unreal axes); do not use it to place
-the hand without your own sensor-to-world alignment.
-
-## C / C++
+with Client() as client:                           # listens on UDP 4040, Spine on 4042, pair 1
+    frame = client.hand(Side.RIGHT)                # None until the first frame
+    if frame is not None and frame.age_s < 0.2:
+        print(frame.positions[10])                 # index tip, metres, relative to the wrist
+    client.set_haptics(Side.RIGHT, [0, 2, 0, 0, 0])
+```
 
 ```c
-#include <airglove_client.h>
-
-agc_client* client = agc_create("127.0.0.1", 4040, "127.0.0.1", 4042);
+agc_client* client = agc_create("127.0.0.1", 4040, "127.0.0.1", 4042);   /* NULL on failure, see agc_last_error() */
 float joints[AGC_HAND_FLOATS];
-uint8_t valid[AGC_JOINT_COUNT];
 double age;
-if (agc_get_hand(client, AGC_RIGHT, joints, AGC_HAND_FLOATS, valid, NULL, NULL, &age) == AGC_FRESH && age < 0.2) {
-    /* joints[j * 8 + 0..3] = qx qy qz qw, [4..6] = px py pz, [7] = radius */
+if (agc_get_hand(client, AGC_RIGHT, joints, AGC_HAND_FLOATS, NULL, NULL, NULL, &age) == AGC_FRESH && age < 0.2) {
+    /* joint j: joints[j*8 + 0..3] = qx qy qz qw, [4..6] = px py pz (m), [7] = radius (m) */
 }
 int strengths[5] = {0, 2, 0, 0, 0};
 agc_set_haptics(client, AGC_RIGHT, strengths, 5);
 agc_destroy(client);
 ```
 
-Link `native/<platform>/` (`libairglove_client.so`, `airglove_client.dll` + `.lib`, `libairglove_client.dylib`).
-Platforms: linux-x64, linux-arm64, windows-x64, windows-arm64, macos-universal. Also attached to each
-[release](https://github.com/whats-lab/AirGlove-Client/releases).
+## Requirements
 
-## Haptics
+- Spine with hand output enabled, on the same machine, speaking OSC protocol 3 (message-number header and `/pair/N`
+  addresses, Spine 3.0.0 and later). Earlier Spine builds do not work with this client, and clients before 1.0.0 do not
+  work with Spine 3.0.0. `spine_protocol()` / `agc_get_spine_protocol` report `3` once Spine answers the heartbeat.
+- Spine sends to UDP `127.0.0.1:4040` and receives on `4042`. Its ports can be changed with `--osc-port N` /
+  `--osc-client-port N` (or `SPINE_OSC_PORT` / `SPINE_OSC_CLIENT_PORT`); give the client the same ports
+  (`listen_port`, `spine_port`).
+- Spine 3.0.0 can also send each pair to its own port (settings tab "OSC output", `--osc-pair-ports 2=4044,3=4045` or
+  `SPINE_OSC_PAIR_PORTS`). Pairs without an entry go to 4040.
 
-`set_haptics(side, [thumb, index, middle, ring, pinky])` — exactly 5 values, each 0 (off), 1 (weak), 2 (medium),
-3 (strong); any other count is rejected. The glove keeps vibrating until you send zeros, or until Spine has not heard
-the client's heartbeat for 3 s (the client exited or hung), when Spine turns the haptics off.
+## Ports and pairs
+
+- One port is bound by one process. A second process on the same port fails with a bind error.
+- A client receives one Spine pair (`/pair/N`, default 1). Pass `pair=N` at creation or call `set_pair(N)`.
+- Several pairs in one process: create one client per pair with the same ports; they share one socket. The same pair
+  twice on one port, or different Spine ports on one listen port, is refused.
+- One process per pair: give each pair its own port in Spine (`2=4044`) and create that process's client with the
+  same port and pair (`Client(pair=2, listen_port=4044)`).
+- The client sends its heartbeat per pair (`/pair/N/heartbeat/get`), so each pair's haptics stop on their own when its
+  process stops. With per-pair ports Spine answers the heartbeat only on that pair's port: if Spine is running but
+  `spine_alive_age()` stays `None`, the client's `listen_port` does not match the port Spine uses for that pair.
+
+## Data
+
+- Joints are in OpenXR `XrHandJointEXT` order and axes, relative to the wrist (the wrist joint is the identity),
+  metres. Place the hand in your scene with your own wrist pose. Unity and Unreal bindings convert to engine space.
+  Joint table and conversions: [docs/hand_data.md](docs/hand_data.md).
+- The wrist value (`wrist()`, `agc_get_wrist`, …) is the raw back-of-hand IMU quaternion `[y, x, z, -w]`, not a wrist
+  pose.
+- Spine sends no sequence number or timestamp. `seq` counts frames received by the client and `sender_time_us` is the
+  client's receive time.
+- Haptics: 5 values (thumb .. pinky), 0 off to 3 strong. The glove vibrates until zeros are sent, or until Spine has
+  missed that pair's heartbeat for 3 s.
+
+## Examples
+
+`examples/python`: `print_hands.py`, `haptics.py`, `view_hands.py` (browser 3D view, `pip install "airglove-client[viz] @ …"`).
+`examples/isaaccapture/xr_hand_viewer.py`: IsaacCapture hands in the same viewer.
 
 ## License
 
