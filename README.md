@@ -1,10 +1,10 @@
 # AirGlove Client
 
 Receives AirGlove hand tracking from the Spine app (26 OpenXR hand joints per hand) and sends finger haptics.
-Bindings for Python, C/C++, Unity, Unreal Engine 5 and NVIDIA IsaacCapture.
+Bindings for Python, C/C++ and C# (.NET).
 
 ```
-AirGlove gloves ── Spine ──(UDP, localhost)── airglove_client ── Python · C/C++ · Unity · Unreal · IsaacCapture
+AirGlove gloves ── Spine ──(UDP, localhost)── airglove_client ── Python · C/C++ · C#
 ```
 
 ## Install
@@ -12,12 +12,11 @@ AirGlove gloves ── Spine ──(UDP, localhost)── airglove_client ──
 | Target | Install |
 |---|---|
 | Python ≥ 3.9 | `pip install "airglove-client @ git+https://github.com/whats-lab/AirGlove-Client.git@v1.0.0#subdirectory=python"` |
-| Unity 2021.3+ | Package Manager → *Add package from git URL* → `https://github.com/whats-lab/AirGlove-Client.git?path=/unity/com.whatslab.airgloveclient` |
-| Unreal Engine 5 | copy `unreal/AirGloveClient` into the project's `Plugins/` |
 | C / C++ | `include/airglove_client.h` + `native/<platform>/` (also attached to each [release](https://github.com/whats-lab/AirGlove-Client/releases)) |
-| IsaacCapture | build IsaacCapture with `-DBUILD_PLUGIN_AIRGLOVE=ON` |
+| C# (.NET Core 3.1 / .NET 5+) | `WhatsLab.AirGloveClient.1.0.0.nupkg` from the [release](https://github.com/whats-lab/AirGlove-Client/releases) → [csharp/README.md](csharp/README.md) |
 
-Native platforms: linux-x64, linux-arm64, windows-x64, windows-arm64, macos-universal (Unreal: no windows-arm64).
+Native platforms: linux-x64, linux-arm64, windows-x64, windows-arm64, macos-universal. The Python wheel and the NuGet
+package include all of them.
 
 The full API of every binding is in [docs/api.md](docs/api.md).
 
@@ -43,6 +42,14 @@ if (agc_get_hand(client, AGC_RIGHT, joints, AGC_HAND_FLOATS, NULL, NULL, NULL, &
 int strengths[5] = {0, 2, 0, 0, 0};
 agc_set_haptics(client, AGC_RIGHT, strengths, 5);
 agc_destroy(client);
+```
+
+```csharp
+using var client = new AirGloveClient();          // WhatsLab.AirGloveClient; UDP 4040, Spine on 4042, pair 1
+var frame = new HandFrame();
+if (client.TryGetHand(HandSide.Right, frame) && frame.AgeSeconds < 0.2)
+    Console.WriteLine(frame.Joints[10 * 8 + 4]);   // index tip x, metres
+client.SetHaptics(HandSide.Right, new[] { 0, 2, 0, 0, 0 });
 ```
 
 ## Requirements
@@ -71,8 +78,7 @@ agc_destroy(client);
 ## Data
 
 - Joints are in OpenXR `XrHandJointEXT` order and axes, relative to the wrist (the wrist joint is the identity),
-  metres. Place the hand in your scene with your own wrist pose. Unity and Unreal bindings convert to engine space.
-  Joint table and conversions: [docs/hand_data.md](docs/hand_data.md).
+  metres. Place the hand in your scene with your own wrist pose. Joint table and engine axis conversions: [docs/hand_data.md](docs/hand_data.md).
 - The wrist value (`wrist()`, `agc_get_wrist`, …) is the raw back-of-hand IMU quaternion `[y, x, z, -w]`, not a wrist
   pose.
 - Spine sends no sequence number or timestamp. `seq` counts frames received by the client and `sender_time_us` is the
@@ -83,7 +89,9 @@ agc_destroy(client);
 ## Examples
 
 `examples/python`: `print_hands.py`, `haptics.py`, `view_hands.py` (browser 3D view, `pip install "airglove-client[viz] @ …"`).
-`examples/isaaccapture/xr_hand_viewer.py`: IsaacCapture hands in the same viewer.
+`examples/csharp/PrintHands`: prints joints, device status and alarms (`dotnet run -- [port] [spine_port] [pair]`; uses
+the package from `dist/`).
+`examples/isaaccapture/xr_hand_viewer.py`: IsaacCapture hands in the Python viewer.
 
 ## License
 

@@ -1,6 +1,6 @@
 # API reference
 
-All bindings wrap the same native library (`airglove_client` 1.0.0, C ABI 1). Joint layout, axes, engine conversions
+All bindings wrap the same native library (`airglove_client` 1.0.0, C ABI 1). Joint layout, axes, engine axis conversions
 and haptics semantics: [hand_data.md](hand_data.md).
 
 Common behaviour:
@@ -104,73 +104,65 @@ Return codes: `AGC_FRESH` (1) data returned, `AGC_NONE` (0) nothing received yet
 Constants: `AGC_LEFT` 0, `AGC_RIGHT` 1, `AGC_JOINT_COUNT` 26, `AGC_JOINT_FLOATS` 8, `AGC_HAND_FLOATS` 208,
 `AGC_FINGER_COUNT` 5, `AGC_ABI_VERSION` 1, `AGC_SPINE_PROTOCOL` 3, `AGC_DEFAULT_PAIR` 1.
 
-## Unity
+C++ uses the same header (it declares the functions `extern "C"`). Linking, with `include/` and `native/<platform>/`
+from a release:
 
-Package `com.whatslab.airgloveclient` (Unity 2021.3+): Package Manager → *Add package from git URL* →
-`https://github.com/whats-lab/AirGlove-Client.git?path=/unity/com.whatslab.airgloveclient`. Plugins for Windows
-x64/ARM64, Linux x64/ARM64, macOS. Namespace `WhatsLab.AirGloveClient`.
+```cmake
+add_library(airglove_client SHARED IMPORTED)
+set_target_properties(airglove_client PROPERTIES
+    IMPORTED_LOCATION ${AIRGLOVE_DIR}/native/linux-x64/libairglove_client.so      # .dylib on macOS
+    INTERFACE_INCLUDE_DIRECTORIES ${AIRGLOVE_DIR}/include)
+# Windows: IMPORTED_LOCATION = airglove_client.dll, IMPORTED_IMPLIB = airglove_client.lib
+target_link_libraries(my_app PRIVATE airglove_client)
+```
+
+```cpp
+#include <airglove_client.h>
+#include <array>
+#include <cstdio>
+#include <memory>
+
+std::unique_ptr<agc_client, decltype(&agc_destroy)> client(
+    agc_create_pair("127.0.0.1", 4040, "127.0.0.1", 4042, 1), agc_destroy);   // nullptr: agc_last_error()
+std::array<float, AGC_HAND_FLOATS> joints{};
+double age = 0;
+if (agc_get_hand(client.get(), AGC_RIGHT, joints.data(), AGC_HAND_FLOATS, nullptr, nullptr, nullptr, &age) == AGC_FRESH)
+    std::printf("index tip x %.3f m\n", joints[10 * AGC_JOINT_FLOATS + 4]);
+```
+
+## C# (.NET)
+
+Package `WhatsLab.AirGloveClient` (`netstandard2.0`; native libraries for .NET Core 3.1 / .NET 5+ under
+`runtimes/<rid>/native`), attached to each release; see [csharp/README.md](../csharp/README.md). Namespace
+`WhatsLab.AirGloveClient`.
 
 ### `AirGloveClient(listenAddress = "127.0.0.1", listenPort = 4040, spineAddress = "127.0.0.1", spinePort = 4042, pair = 1)`
 
-`IDisposable`. Failures throw `AirGloveClientException`.
+`IDisposable`. Failures throw `AirGloveClientException`. `TryGet…` return `false` until the first sample arrives.
 
 | Member | |
 |---|---|
-| `bool TryGetHand(HandSide side, HandFrame frame)` | fills `frame`; data in OpenXR axes |
+| `bool TryGetHand(HandSide side, HandFrame frame)` | fills `frame` |
 | `bool TryGetWrist(HandSide side, float[] orientationXyzw, out double ageSeconds)` | raw dorsum IMU quaternion |
 | `bool TryGetDeviceStatus(out bool leftConnected, out bool rightConnected)` | |
+| `bool TryGetSpineAlive(out double ageSeconds)` | with per-pair ports Spine replies only on the pair's port |
 | `bool TryGetSpineProtocol(out int version, out double ageSeconds)` | |
 | `void SetHaptics(HandSide side, IReadOnlyList<int> strengths)` | 5 values, else `ArgumentException` |
+| `void RequestHaptics(HandSide side)` | asks Spine for the glove's current strengths |
+| `bool TryGetHaptics(HandSide side, int[] strengths, out double ageSeconds)` | `strengths` length ≥ 5 |
 | `bool TryGetHapticsResult(HandSide side, out bool success)` | |
 | `IEnumerable<Alarm> PollAlarms()` | `Alarm.Code`, `Alarm.Side` |
 | `void SetPair(int pair)`, `int Pair` | |
+| `ClientStats Stats` | `Datagrams`, `Malformed`, `DroppedSeq` |
 | `static string Version` | |
 | `JointCount`, `FingerCount`, `SpineProtocol`, `DefaultPair`, `JointNames`, `JointParents` | constants |
 
-`HandFrame`: `Joints` (208 floats), `Valid` (26), `Sequence`, `SenderTimeUs`, `AgeSeconds`. `HandSide`: `Left`,
-`Right`.
+`HandFrame`: `Joints` (208 floats, 26 × `qx qy qz qw px py pz radius`, OpenXR axes), `Valid` (26), `Sequence`,
+`SenderTimeUs`, `AgeSeconds`. `HandSide`: `Left`, `Right`.
 
-`OpenXRToUnity.Position(x, y, z)`, `Rotation(qx, qy, qz, qw)`, `JointPose(joints, joint)` convert to Unity space.
-
-### XR Hands
-
-With `com.unity.xr.hands` 1.4.0+ installed, `WhatsLab.AirGloveClient.XRHands.AirGloveHandSubsystem` (id `AirGloveClient-Hands`) feeds `XRHandSubsystem`.
-Add `AirGloveHandsBootstrap` to a GameObject (fields `listenAddress`, `listenPort`, `spineAddress`, `spinePort`,
-`leftRoot`, `rightRoot`), or set the static `AirGloveHandProvider` fields (`ListenAddress`, `ListenPort`,
-`SpineAddress`, `SpinePort`, `Pair`, `StaleSeconds`, `LeftRoot`, `RightRoot`) before starting the subsystem.
-`AirGloveHandProvider.Client` exposes the running `AirGloveClient` for haptics. Hands are placed at the root poses,
-since the glove does not measure wrist position.
-
-## Unreal Engine 5
-
-Copy `unreal/AirGloveClient` into the project's `Plugins/`. Platforms: Win64, Linux, LinuxArm64, Mac. Requires the
-Live Link plugin (enabled by the plugin).
-
-Project Settings → Plugins → AirGloveClient (`UAirGloveClientSettings`): `bAutoStart`, `ListenAddress`,
-`ListenPort`, `SpineAddress`, `SpinePort`, `Pair`, `StaleSeconds`, `bLiveLink`, `LiveLinkConvention`
-(`OpenXR` or `MirroredY` for the imported Meta hand FBX), `LeftSubjectName`, `RightSubjectName`.
-
-`UAirGloveClientSubsystem` (engine subsystem, Blueprint-callable):
-
-| Function | |
-|---|---|
-| `Start()`, `Stop()`, `IsRunning()` | starts automatically when `bAutoStart` |
-| `GetHandPose(Side)` | `FAirGloveClientHandPose`: `Joints` (26 `FTransform`, Unreal axes, cm), `Radii` (cm), `Valid`, `Sequence`, `AgeSeconds`, `bTracked` |
-| `GetWristOrientation(Side, Orientation, AgeSeconds)` | raw dorsum IMU quaternion, unconverted |
-| `GetDeviceStatus(bLeftConnected, bRightConnected)` | |
-| `GetSpineProtocol(Version, AgeSeconds)` | |
-| `SetHaptics(Side, Strengths)` | 5 values |
-| `GetHapticsResult(Side, bSuccess)` | |
-| `SetPair(NewPair)`, `GetPair()` | |
-| `OnAlarm` | C++ delegate `(const FString& Code, int32 Side)` |
-
-Live Link: one subject per hand (`LeftSubjectName`, `RightSubjectName`). `UAirGloveClientHandAnimInstance` (`Side`,
-`SubjectName`) and the remap asset `UAirGloveClientRemap` (`BonePrefix`, default `XRHand_`) drive a skeletal mesh.
-
-Helpers in namespace `AirGloveClient`: `JointNames()`, `JointParents()`, `ToUnrealPosition`, `ToUnrealRotation`;
-enums `EAirGloveClientSide`, `EAirGloveClientJoint`.
+Example: `examples/csharp/PrintHands`.
 
 ## IsaacCapture
 
-IsaacCapture builds its AirGlove plugin with `-DBUILD_PLUGIN_AIRGLOVE=ON`, which fetches this repository; see
+A C++ consumer of the C library: IsaacCapture builds its AirGlove plugin with `-DBUILD_PLUGIN_AIRGLOVE=ON`, which fetches this repository; see
 IsaacCapture `docs/source/device/airglove.rst`. `examples/isaaccapture/xr_hand_viewer.py` renders IsaacCapture's OpenXR hands as the Meta hand mesh in viser.
