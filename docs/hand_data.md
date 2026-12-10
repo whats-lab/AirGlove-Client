@@ -55,6 +55,6 @@ neither, so there is no reordering or loss detection.
 ## Haptics
 
 `set_haptics(side, [thumb, index, middle, ring, pinky])` — exactly 5 values, each 0 (off), 1 (weak), 2 (medium),
-3 (strong). The glove keeps vibrating until you send zeros, or until Spine has not heard the client's heartbeat for
-3 s, when Spine turns the haptics off. `haptics_result(side)` reports whether the last request was applied (`False`
+3 (strong). The glove keeps vibrating until you send zeros, or until Spine has not heard that pair's heartbeat for
+3 s, when Spine turns the pair's haptics off. `haptics_result(side)` reports whether the last request was applied (`False`
 when that hand's glove is not connected or still busy with the previous command).
